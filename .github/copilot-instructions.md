@@ -85,13 +85,10 @@ automatically normalized to LF before processing. You do not need to worry about
 the text you send uses LF or CRLF — tpu handles the conversion. The file's existing
 line-ending convention (LF or CRLF) is preserved on disk automatically.
 
-**Creating a new file: use `tpu_write_file`, never the built-in `create_file`.**
-This repo is LF-only. The built-in `create_file` writes **CRLF** on Windows even when
-the `content` you pass uses LF, and git then rejects the commit with
-`fatal: CRLF would be replaced by LF`. `tpu_write_file` writes LF by default for a new
-file (verified: identical content is 17 bytes via `tpu_write_file` vs 20 bytes via
-`create_file`). The same "prefer `tpu_*` over the built-in file tools" rule applies to
-edits (`tpu_replace_in_file` / `tpu_edit_file`), not only to PowerShell/shell.
+**Creating a new file: use `tpu_create_file`, never the built-in `create_file`.**
+This repo is LF-only. Use LF line endings when creating files; `tpu_create_file`
+refuses to overwrite an existing file. Reserve `tpu_write_file` for replacing an
+existing file's contents. Use `tpu_replace_in_file` or `tpu_edit_file` for targeted edits.
 
 ## Terminal / Git rules — hang prevention
 
@@ -364,13 +361,12 @@ non-blank line is a JSON object. The `reason` field identifies the record type:
 | `compiler-message` | Compilation error or warning | `message` (rustc diagnostic) |
 | `build-finished` | Build phase outcome | `success` (bool) |
 | `x-cargo-mcp-test-output` | One line of libtest harness output or captured `println!` | `text` |
-| `x-cargo-mcp-stderr` | `eprintln!` and other test stderr (when non-empty) | `text` |
+| `x-cargo-mcp-stderr` | Uncaptured subprocess stderr (when non-empty) | `text` |
 | *(last line)* | Exit status | `status` (`"success"` or `"error"`), `exit_code` (on error) |
 
-`println!` inside tests is captured by libtest and replayed as
-`x-cargo-mcp-test-output` lines only when the test fails (standard libtest
-behaviour). `eprintln!` bypasses libtest capture and always appears in
-`x-cargo-mcp-stderr`.
+`println!` and `eprintln!` inside tests are captured by libtest.
+Captured output is normally replayed when a test fails; stderr from `eprintln!`
+is not guaranteed to appear in `x-cargo-mcp-stderr`.
 
 ### Optional: cargo-nextest
 
@@ -675,8 +671,6 @@ changed, what was wrong before, which review or work item prompted it, or what t
 
 When you edit code that already carries a change-narrating comment, rewrite that comment to the
 present tense as part of the edit; do not leave it, and do not add a second comment beside it.
-The principle is recorded in [DESIGN-NOTES.md](../DESIGN-NOTES.md) "Code comments are for the
-reader at HEAD".
 
 ### Source module size — measured in bytes, split at fracture points
 
@@ -935,13 +929,12 @@ Write lock-free code with `Acquire` loads, `Release` stores and `AcqRel` read-mo
 design the protocol so that those are enough. Never use `Ordering::SeqCst` or `fence(SeqCst)`, and
 never mix them with acquire/release operations on the same data.
 
-- **Cost.** A `SeqCst` fence or access is a full barrier on every architecture that matters, and
-  dear on arm64 in particular, where acquire/release maps onto `ldar`/`ldapr`/`stlr` and costs far
-  less.
-- **Mixing is not sound in practice.** The instructions code generators emit for `SeqCst` fences and
-  accesses and for acquire/release primitives are not guaranteed to order with one another in the
-  store buffers on arm64, so a protocol that relies on a `SeqCst` fence beside acquire/release
-  accesses is relying on more than either model promises.
+- **Cost.** The extra cost of `SeqCst` is target- and operation-dependent;
+  not every `SeqCst` access emits a full hardware barrier.
+- **Ordering scope.** Mixing `SeqCst` and acquire/release operations is defined,
+  but only the `SeqCst` operations participate in the single sequentially
+  consistent total order. Protocols here must be correct using acquire/release
+  semantics alone.
 - **When a protocol seems to need `SeqCst`, change the protocol.** The store-buffer shape -- each
   side stores one location and then loads another -- is the usual reason, and the remedy is to make
   the two sides meet on one location with read-modify-writes, which are totally ordered on that
@@ -1681,11 +1674,7 @@ Rules:
   or string literals. A design decision is a durable reason and may be cited from code
   (`D41`); a work item is only the occasion on which something was done, which the code does
   not need and the commit history already records. Code says what it does and why, in prose,
-  citing the decision where the why lives in one. This binds new and edited code; the ids that
-  came in with the imported crates are removed by a queued cleanup[^src-1], so do not copy
-  their style.
-
-  [^src-1]: `SRC-1` in [CHECKLIST.md](../CHECKLIST.md)
+  citing the decision where the why lives in one. This binds new and edited code.
 - **Completing the item revises its citations -- the one permitted edit to otherwise immutable
   text.** A citation written while the item is open has only the id and the link to the live
   checklist. When the item completes, every footnote citing it is revised in place: the link is
