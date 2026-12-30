@@ -1,0 +1,13 @@
+# Copyright (c) Michael Grier.
+
+[package]
+name = "do-not-release-crate-name"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+description = "Placeholder workspace member so the repository can build before real crates land."
